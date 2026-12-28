@@ -1,0 +1,116 @@
+// The Minato SDK for web games: slots that Minato can fill, on any engine.
+//
+//   import { connect } from "minato";
+//   const minato = await connect();
+//   const slot = minato.slot("plaza-billboard", { art: defaultImage });
+//   slot.onContent((image) => setBillboardTexture(image));
+//   slot.track({ corners, view, projection, covered });      // after each frame is drawn
+//
+// The game never waits on Minato and never fails because of it. Outside Minato, every slot keeps the game's own art and
+// nothing is sent anywhere.
+
+const VERSION = 1;
+const SAMPLE_MS = 200;
+
+// Finds Minato's page around this game. Always resolves; `live` says whether it was found.
+export async function connect({ timeout = 1000 } = {}) {
+  const port = await findPage(timeout);
+  return new Minato(port);
+}
+
+function findPage(timeout) {
+  if (typeof window === "undefined" || window.parent === window) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const finish = (port) => {
+      clearTimeout(timer);
+      window.removeEventListener("message", hear);
+      resolve(port);
+    };
+    const hear = (event) => {
+      if (event.source === window.parent && event.data?.minato === VERSION && event.data.type === "welcome") finish(event.ports[0] ?? null);
+    };
+    const timer = setTimeout(() => finish(null), timeout);
+    window.addEventListener("message", hear);
+    window.parent.postMessage({ minato: VERSION, type: "hello" }, "*");
+  });
+}
+
+class Minato {
+  #port;
+  #slots = new Map();
+  #lastInput = now();
+
+  constructor(port) {
+    this.#port = port;
+    if (!port) return;
+    port.onmessage = ({ data }) => {
+      if (data?.type === "content") this.#slots.get(data.slot)?.receive(data.image);
+    };
+    for (const kind of ["pointerdown", "pointermove", "keydown", "wheel", "touchstart"]) {
+      window.addEventListener(kind, () => { this.#lastInput = now(); }, { passive: true, capture: true });
+    }
+    setInterval(() => this.#sample(), SAMPLE_MS);
+  }
+
+  // Whether this game is running inside Minato.
+  get live() { return this.#port !== null; }
+
+  // A slot named in the game's listing. `art` is what it shows whenever Minato has nothing for it.
+  slot(name, { art = null } = {}) {
+    if (this.#slots.has(name)) return this.#slots.get(name).slot;
+    const entry = makeSlot(name, art, () => this.#port?.postMessage({ type: "shown", slot: name }));
+    this.#slots.set(name, entry);
+    this.#port?.postMessage({ type: "slot", slot: name });
+    return entry.slot;
+  }
+
+  #sample() {
+    const idle = Math.max(0, Math.round(now() - this.#lastInput));
+    for (const [slot, entry] of this.#slots) {
+      const pose = entry.take();
+      if (pose) this.#port.postMessage({ type: "sample", slot, idle, ...pose });
+    }
+  }
+}
+
+function makeSlot(name, art, onShown) {
+  let image = art;
+  let filled = false;
+  let shown = false;
+  let latest = null;
+  const listeners = [];
+  return {
+    receive(next) {
+      image = next;
+      filled = true;
+      latest = null;
+      for (const listener of listeners) listener(image);
+    },
+    // The newest pose since the last call. None while the game is paused or shows its own art.
+    take() {
+      const pose = latest;
+      latest = null;
+      return pose;
+    },
+    slot: {
+      name,
+      // Calls back with the image to show: the game's own art at once, and Minato's when it arrives.
+      onContent(listener) {
+        listeners.push(listener);
+        if (image) listener(image);
+      },
+      // Where the slot was in the frame just drawn.
+      //   corners     its corners in the world: top left, top right, bottom right, bottom left, seen from the front
+      //   view        the camera's world-to-camera matrix, 16 numbers, column by column
+      //   projection  the camera's projection matrix, the same way (depth from -1 to 1)
+      //   covered     how much of it something in front hides, 0 to 1
+      track({ corners, view, projection, covered = 0 }) {
+        if (!filled) return;
+        if (!shown) { shown = true; onShown(); }
+        latest = { corners: corners.map((c) => [c[0], c[1], c[2]]), view: Array.from(view), projection: Array.from(projection), covered };
+      },
+    },
+  };
+}
+
+const now = () => performance.now();

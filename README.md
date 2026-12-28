@@ -2,7 +2,38 @@
 
 The open SDK for Minato, Cosmic Canopy's game platform. A game uses it to talk to Minato, whatever engine it is built on.
 
-**Status: just seeded.** There is no API yet.
+**Status: early.** Names may change.
+
+## Web games
+
+[js/minato.js](js/minato.js) works with any engine and has no dependencies. A slot is a surface in your game, such as a billboard, that Minato may fill:
+
+```js
+import { connect } from "minato";
+
+const minato = await connect();
+const slot = minato.slot("plaza-billboard", { art: defaultImage });
+slot.onContent((image) => setBillboardTexture(image));
+
+// After each frame is drawn: where the slot is, and how much of it is hidden (0 to 1).
+slot.track({ corners, view, projection, covered });
+```
+
+- **Your own art is the default.** It shows whenever Minato has nothing for the slot, cannot be reached, or is not there. Outside Minato the SDK sends nothing to anyone.
+- **Your game never waits.** Content arrives when it arrives.
+
+For Three.js, [js/three.js](js/three.js) fills in the numbers from a mesh and a camera:
+
+```js
+import { trackMesh } from "minato/three";
+
+renderer.render(scene, camera);
+trackMesh(slot, billboard, camera, { hiddenBy: [walls, crates] });
+```
+
+## The C library
+
+There is no API here yet.
 
 It is a [Kama](https://kama-lang.org) library named `minato`:
 
