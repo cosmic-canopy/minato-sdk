@@ -101,6 +101,61 @@ describe("inside Minato", () => {
     assert.deepEqual(samples[0].corners, pose.corners);
   });
 
+  test("each new content is shown in its turn", async () => {
+    const minato = await start();
+    const slot = minato.slot("billboard");
+    const shown = () => around.said.filter((s) => s.type === "shown").length;
+    around.send({ type: "content", slot: "billboard", image: "one" });
+    slot.track(pose);
+    slot.track(pose);
+    assert.equal(shown(), 1);
+    around.send({ type: "content", slot: "billboard", image: "two" });
+    around.tick(200);
+    assert.ok(!around.said.some((s) => s.type === "sample"), "a pose from before the change says nothing of what is there now");
+    slot.track(pose);
+    slot.track(pose);
+    assert.equal(shown(), 2);
+  });
+
+  test("a slot can go back to the game's own art, and is filled again later", async () => {
+    const minato = await start();
+    const slot = minato.slot("billboard", { art: "own" });
+    const seen = [];
+    slot.onContent((image) => seen.push(image));
+    around.send({ type: "content", slot: "billboard", image: "one", opens: { to: "game", name: "Another Game" } });
+    slot.track(pose);
+    around.send({ type: "own", slot: "billboard" });
+    around.said.length = 0;
+    slot.track(pose);
+    slot.open();
+    around.tick(1000);
+    assert.equal(slot.opens, null);
+    assert.deepEqual(around.said, []);
+    around.send({ type: "content", slot: "billboard", image: "two" });
+    assert.deepEqual(seen, ["own", "one", "own", "two"]);
+  });
+
+  test("a slot without art of its own keeps its picture when there is no more content", async () => {
+    const minato = await start();
+    const slot = minato.slot("billboard");
+    const seen = [];
+    slot.onContent((image) => seen.push(image));
+    around.send({ type: "content", slot: "billboard", image: "one" });
+    around.send({ type: "own", slot: "billboard" });
+    around.send({ type: "own", slot: "no such slot" });
+    assert.deepEqual(seen, ["one"]);
+  });
+
+  test("the page hears that the player did something, at most every ten seconds, and not what", async () => {
+    await start();
+    around.tick(5000);
+    assert.deepEqual(around.said, [], "nobody has done anything");
+    for (let i = 0; i < 100; i++) { around.fire("keydown", { code: "KeyW" }); around.fire("pointermove"); around.tick(100); }
+    assert.deepEqual(around.said, [{ type: "input" }]);
+    around.fire("pointerdown");
+    assert.deepEqual(around.said, [{ type: "input" }, { type: "input" }]);
+  });
+
   test("a slot that is only looked at opens nothing", async () => {
     const minato = await start();
     const slot = minato.slot("billboard", { art: "own" });

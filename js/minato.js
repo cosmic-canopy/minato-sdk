@@ -11,6 +11,7 @@
 
 const VERSION = 1;
 const SAMPLE_MS = 200;
+const INPUT_MS = 10000;
 
 // Finds Minato's page around this game. Always resolves; `live` says whether it was found.
 export async function connect({ timeout = 1000 } = {}) {
@@ -39,15 +40,17 @@ class Minato {
   #port;
   #slots = new Map();
   #lastInput = now();
+  #saidInput = -Infinity;
 
   constructor(port) {
     this.#port = port;
     if (!port) return;
     port.onmessage = ({ data }) => {
       if (data?.type === "content") this.#slots.get(data.slot)?.receive(data.image, data.opens ?? null);
+      if (data?.type === "own") this.#slots.get(data.slot)?.restore();
     };
     for (const kind of ["pointerdown", "pointermove", "keydown", "wheel", "touchstart"]) {
-      window.addEventListener(kind, () => { this.#lastInput = now(); }, { passive: true, capture: true });
+      window.addEventListener(kind, () => this.#input(), { passive: true, capture: true });
     }
     setInterval(() => this.#sample(), SAMPLE_MS);
   }
@@ -62,6 +65,14 @@ class Minato {
     this.#slots.set(name, entry);
     this.#port?.postMessage({ type: "slot", slot: name });
     return entry.slot;
+  }
+
+  // The page around the game does not see the player's input. It hears that there was some, and not what.
+  #input() {
+    this.#lastInput = now();
+    if (this.#lastInput - this.#saidInput < INPUT_MS) return;
+    this.#saidInput = this.#lastInput;
+    this.#port.postMessage({ type: "input" });
   }
 
   #sample() {
@@ -85,8 +96,17 @@ function makeSlot(name, art, say) {
       image = next;
       opens = leads;
       filled = true;
+      shown = false;
       latest = null;
       for (const listener of listeners) listener(image);
+    },
+    // Back to the game's own art.
+    restore() {
+      image = art;
+      opens = null;
+      filled = false;
+      latest = null;
+      if (image) for (const listener of listeners) listener(image);
     },
     // The newest pose since the last call. None while the game is paused or shows its own art.
     take() {
@@ -96,7 +116,7 @@ function makeSlot(name, art, say) {
     },
     slot: {
       name,
-      // Calls back with the image to show: the game's own art at once, and Minato's when it arrives.
+      // Calls back with the image to show: the game's own art at once, Minato's when it arrives, and again whenever it changes.
       onContent(listener) {
         listeners.push(listener);
         if (image) listener(image);
@@ -107,7 +127,8 @@ function makeSlot(name, art, say) {
       // Call this when the player chooses the slot, with a click or a key. Minato asks them before anything opens, and the
       // game stays where it is. It does nothing when `opens` is null.
       open() { if (opens) say("open"); },
-      // Where the slot was in the frame just drawn.
+      // Where the slot was in the frame just drawn. Call it for every frame, also when the slot is out of view, because
+      // that is when Minato may change what it shows.
       //   corners     its corners in the world: top left, top right, bottom right, bottom left, seen from the front
       //   view        the camera's world-to-camera matrix, 16 numbers, column by column
       //   projection  the camera's projection matrix, the same way (depth from -1 to 1)

@@ -21,6 +21,7 @@ slot.track({ corners, view, projection, covered });
 
 - **Your own art is the default.** It shows whenever Minato has nothing for the slot, cannot be reached, or is not there. Outside Minato the SDK sends nothing to anyone.
 - **Your game never waits.** Content arrives when it arrives.
+- **Content can change during play**, and `onContent` is called again each time. It changes while the slot is out of the player's view, or when they come back after a break. So call `track` for every frame, also when the slot is behind the camera.
 
 **A slot can be interactive.** Your game's listing says which slots are, and whether they may open other games, websites or both. The rest are only looked at. In an interactive slot, `opens` says what the player can go to:
 
