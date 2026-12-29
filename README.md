@@ -31,6 +31,8 @@ renderer.render(scene, camera);
 trackMesh(slot, billboard, camera, { hiddenBy: [walls, crates] });
 ```
 
+To run its tests: `cd js && npm install && npm test`.
+
 ## The C library
 
 There is no API here yet.

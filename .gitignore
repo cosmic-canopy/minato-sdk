@@ -13,3 +13,6 @@ kama_workspace.local.json
 .env
 .env.*
 !.env.example
+
+# The test tools, from js/package.json.
+node_modules/

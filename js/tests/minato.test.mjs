@@ -1,0 +1,137 @@
+import { afterEach, describe, test } from "node:test";
+import assert from "node:assert/strict";
+import { connect } from "../minato.js";
+import { page } from "./page.mjs";
+
+let around;
+afterEach(() => around?.close());
+const start = async (options) => {
+  around = page(options);
+  const connecting = connect({ timeout: 1000 });
+  if (options?.answers === false) around.tick(1000);
+  return connecting;
+};
+const matrix = Array.from({ length: 16 }, (_, i) => i);
+const pose = { corners: [[0, 1, 0], [1, 1, 0], [1, 0, 0], [0, 0, 0]], view: matrix, projection: matrix };
+
+describe("without Minato", () => {
+  test("a game opened by itself connects at once, and is not live", async () => {
+    const minato = await start({ minato: false });
+    assert.equal(minato.live, false);
+  });
+
+  test("a page that never answers is given up on", async () => {
+    const minato = await start({ answers: false });
+    assert.equal(minato.live, false);
+  });
+
+  test("a slot shows the game's own art, and nothing is sent", async () => {
+    const minato = await start({ minato: false });
+    const shown = [];
+    const slot = minato.slot("billboard", { art: "own" });
+    slot.onContent((image) => shown.push(image));
+    slot.track(pose);
+    around.tick(5000);
+    assert.deepEqual(shown, ["own"]);
+    assert.deepEqual([around.said, around.parentHeard], [[], []]);
+  });
+
+  test("it works where there is no window at all", async () => {
+    assert.equal((await connect()).live, false);
+  });
+});
+
+describe("inside Minato", () => {
+  test("only an answer from the page around the game counts", async () => {
+    around = page({ answers: false });
+    const connecting = connect({ timeout: 1000 });
+    const welcome = { minato: 1, type: "welcome" };
+    around.fire("message", { source: {}, data: welcome, ports: [around.port] });                                  // some other window
+    around.fire("message", { source: around.parent, data: { ...welcome, minato: 2 }, ports: [around.port] });      // another version
+    around.fire("message", { source: around.parent, data: "hello", ports: [] });
+    around.tick(1000);
+    assert.equal((await connecting).live, false);
+  });
+
+  test("a slot asks once, shows the game's art, then what arrives", async () => {
+    const minato = await start();
+    assert.equal(minato.live, true);
+    const shown = [];
+    const slot = minato.slot("billboard", { art: "own" });
+    slot.onContent((image) => shown.push(image));
+    assert.equal(minato.slot("billboard"), slot);
+    around.send({ type: "content", slot: "billboard", image: "new" });
+    around.send({ type: "content", slot: "no such slot", image: "lost" });
+    assert.deepEqual(shown, ["own", "new"]);
+    assert.deepEqual(around.said, [{ type: "slot", slot: "billboard" }]);
+  });
+
+  test("a listener added late gets the newest image", async () => {
+    const minato = await start();
+    const slot = minato.slot("billboard");
+    const early = [];
+    const late = [];
+    slot.onContent((image) => early.push(image));
+    around.send({ type: "content", slot: "billboard", image: "new" });
+    slot.onContent((image) => late.push(image));
+    assert.deepEqual([early, late], [["new"], ["new"]]);
+  });
+
+  test("tracking the game's own art sends nothing", async () => {
+    const minato = await start();
+    const slot = minato.slot("billboard", { art: "own" });
+    slot.track(pose);
+    around.tick(1000);
+    assert.deepEqual(around.said, [{ type: "slot", slot: "billboard" }]);
+  });
+
+  test("it says once that it was shown, then sends the newest pose five times a second", async () => {
+    const minato = await start();
+    const slot = minato.slot("billboard");
+    around.send({ type: "content", slot: "billboard", image: "new" });
+    around.said.length = 0;
+    for (let frame = 0; frame < 60; frame++) { slot.track({ ...pose, covered: frame / 100 }); around.tick(1000 / 60); }
+    assert.equal(around.said[0].type, "shown");
+    const samples = around.said.slice(1);
+    assert.ok(samples.every((s) => s.type === "sample" && s.slot === "billboard"));
+    assert.ok(samples.length >= 4 && samples.length <= 5, `${samples.length} samples`);
+    assert.deepEqual(samples.map((s) => s.covered), samples.map((s) => s.covered).toSorted((a, b) => a - b));
+    assert.deepEqual(samples[0].corners, pose.corners);
+  });
+
+  test("a paused game sends nothing", async () => {
+    const minato = await start();
+    const slot = minato.slot("billboard");
+    around.send({ type: "content", slot: "billboard", image: "new" });
+    slot.track(pose);
+    around.tick(200);
+    around.said.length = 0;
+    around.tick(2000);
+    assert.deepEqual(around.said, []);
+  });
+
+  test("a pose is copied, so the engine may reuse its arrays", async () => {
+    const minato = await start();
+    const slot = minato.slot("billboard");
+    around.send({ type: "content", slot: "billboard", image: "new" });
+    const view = new Float32Array(16).fill(1);
+    slot.track({ ...pose, view });
+    view.fill(9);
+    around.tick(200);
+    assert.deepEqual(around.said.at(-1).view, Array(16).fill(1));
+  });
+
+  test("time since the last input is counted from that input", async () => {
+    const minato = await start();
+    const slot = minato.slot("billboard");
+    around.send({ type: "content", slot: "billboard", image: "new" });
+    around.tick(1000);
+    slot.track(pose);
+    around.tick(200);
+    assert.equal(around.said.at(-1).idle, 1200);
+    around.fire("keydown");
+    slot.track(pose);
+    around.tick(200);
+    assert.equal(around.said.at(-1).idle, 200);
+  });
+});
