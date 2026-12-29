@@ -16,3 +16,6 @@ kama_workspace.local.json
 
 # The test tools, from js/package.json.
 node_modules/
+
+# The built JavaScript SDK, from js/src.
+dist/

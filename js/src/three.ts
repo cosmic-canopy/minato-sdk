@@ -7,21 +7,26 @@
 // The mesh is a PlaneGeometry, whose front is where its image is.
 
 import { Raycaster, Vector3 } from "three";
+import type { Mesh, Object3D, OrthographicCamera, PerspectiveCamera, PlaneGeometry } from "three";
+import type { Slot } from "./minato.ts";
 
-const EDGES = [[-0.5, 0.5], [0.5, 0.5], [0.5, -0.5], [-0.5, -0.5]];
+type Camera = PerspectiveCamera | OrthographicCamera;
+
+const EDGES = [[-0.5, 0.5], [0.5, 0.5], [0.5, -0.5], [-0.5, -0.5]] as const;
 const GRID = [-0.4, -0.2, 0, 0.2, 0.4];
 const CHECK_MS = 100;      // looking for what hides it costs more than the rest, so it is not done every frame
 const ray = new Raycaster();
 const eye = new Vector3();
 const at = new Vector3();
 const seen = new Vector3();
-const checks = new WeakMap();
+const checks = new WeakMap<Mesh, { time: number; covered: number }>();
 
-export function trackMesh(slot, mesh, camera, { hiddenBy = [] } = {}) {
+/** Call it for every frame, after it is drawn. `hiddenBy` is what may stand in front of the mesh. */
+export function trackMesh(slot: Pick<Slot, "track">, mesh: Mesh<PlaneGeometry>, camera: Camera, { hiddenBy = [] }: { hiddenBy?: Object3D[] } = {}): void {
   mesh.updateWorldMatrix(true, false);
   camera.updateWorldMatrix(true, false);
   const { width, height } = mesh.geometry.parameters;
-  const point = (x, y) => at.set(x * width, y * height, 0).applyMatrix4(mesh.matrixWorld);
+  const point = (x: number, y: number) => at.set(x * width, y * height, 0).applyMatrix4(mesh.matrixWorld);
 
   let check = checks.get(mesh);
   const time = performance.now();
@@ -38,7 +43,7 @@ export function trackMesh(slot, mesh, camera, { hiddenBy = [] } = {}) {
 }
 
 // The share of the slot's on-screen points that something stands in front of.
-function hiddenShare(point, camera, hiddenBy) {
+function hiddenShare(point: (x: number, y: number) => Vector3, camera: Camera, hiddenBy: Object3D[]): number {
   if (hiddenBy.length === 0) return 0;
   camera.getWorldPosition(eye);
   let inView = 0;

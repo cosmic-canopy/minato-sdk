@@ -1,11 +1,11 @@
 import { afterEach, describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { connect } from "../minato.js";
-import { page } from "./page.mjs";
+import { connect } from "../src/minato.ts";
+import { close, page, type Options, type Page, type Sample } from "./page.ts";
 
-let around;
-afterEach(() => around?.close());
-const start = async (options) => {
+let around: Page;
+afterEach(close);
+const start = async (options?: Options) => {
   around = page(options);
   const connecting = connect({ timeout: 1000 });
   if (options?.answers === false) around.tick(1000);
@@ -27,7 +27,7 @@ describe("without Minato", () => {
 
   test("a slot shows the game's own art, and nothing is sent", async () => {
     const minato = await start({ minato: false });
-    const shown = [];
+    const shown: unknown[] = [];
     const slot = minato.slot("billboard", { art: "own" });
     slot.onContent((image) => shown.push(image));
     slot.track(pose);
@@ -58,7 +58,7 @@ describe("inside Minato", () => {
   test("a slot asks once, shows the game's art, then what arrives", async () => {
     const minato = await start();
     assert.equal(minato.live, true);
-    const shown = [];
+    const shown: unknown[] = [];
     const slot = minato.slot("billboard", { art: "own" });
     slot.onContent((image) => shown.push(image));
     assert.equal(minato.slot("billboard"), slot);
@@ -71,8 +71,8 @@ describe("inside Minato", () => {
   test("a listener added late gets the newest image", async () => {
     const minato = await start();
     const slot = minato.slot("billboard");
-    const early = [];
-    const late = [];
+    const early: unknown[] = [];
+    const late: unknown[] = [];
     slot.onContent((image) => early.push(image));
     around.send({ type: "content", slot: "billboard", image: "new" });
     slot.onContent((image) => late.push(image));
@@ -94,7 +94,7 @@ describe("inside Minato", () => {
     around.said.length = 0;
     for (let frame = 0; frame < 60; frame++) { slot.track({ ...pose, covered: frame / 100 }); around.tick(1000 / 60); }
     assert.equal(around.said[0].type, "shown");
-    const samples = around.said.slice(1);
+    const samples = around.said.slice(1) as Sample[];
     assert.ok(samples.every((s) => s.type === "sample" && s.slot === "billboard"));
     assert.ok(samples.length >= 4 && samples.length <= 5, `${samples.length} samples`);
     assert.deepEqual(samples.map((s) => s.covered), samples.map((s) => s.covered).toSorted((a, b) => a - b));
@@ -120,7 +120,7 @@ describe("inside Minato", () => {
   test("a slot can go back to the game's own art, and is filled again later", async () => {
     const minato = await start();
     const slot = minato.slot("billboard", { art: "own" });
-    const seen = [];
+    const seen: unknown[] = [];
     slot.onContent((image) => seen.push(image));
     around.send({ type: "content", slot: "billboard", image: "one", opens: { to: "game", name: "Another Game" } });
     slot.track(pose);
@@ -138,7 +138,7 @@ describe("inside Minato", () => {
   test("a slot without art of its own keeps its picture when there is no more content", async () => {
     const minato = await start();
     const slot = minato.slot("billboard");
-    const seen = [];
+    const seen: unknown[] = [];
     slot.onContent((image) => seen.push(image));
     around.send({ type: "content", slot: "billboard", image: "one" });
     around.send({ type: "own", slot: "billboard" });
@@ -198,7 +198,7 @@ describe("inside Minato", () => {
     slot.track({ ...pose, view });
     view.fill(9);
     around.tick(200);
-    assert.deepEqual(around.said.at(-1).view, Array(16).fill(1));
+    assert.deepEqual((around.said.at(-1) as Sample).view, Array(16).fill(1));
   });
 
   test("time since the last input is counted from that input", async () => {
@@ -208,10 +208,10 @@ describe("inside Minato", () => {
     around.tick(1000);
     slot.track(pose);
     around.tick(200);
-    assert.equal(around.said.at(-1).idle, 1200);
+    assert.equal((around.said.at(-1) as Sample).idle, 1200);
     around.fire("keydown");
     slot.track(pose);
     around.tick(200);
-    assert.equal(around.said.at(-1).idle, 200);
+    assert.equal((around.said.at(-1) as Sample).idle, 200);
   });
 });

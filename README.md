@@ -6,7 +6,7 @@ The open SDK for Minato, Cosmic Canopy's game platform. A game uses it to talk t
 
 ## Web games
 
-[js/minato.js](js/minato.js) works with any engine and has no dependencies. A slot is a surface in your game, such as a billboard, that Minato may fill:
+[js/src/minato.ts](js/src/minato.ts) works with any engine and has no dependencies. It is written in TypeScript, and its types come with it. A slot is a surface in your game, such as a billboard, that Minato may fill:
 
 ```js
 import { connect } from "minato";
@@ -32,7 +32,7 @@ slot.open();                                                   // when the playe
 
 Minato asks the player before anything opens. Your game keeps running, and never needs an address or a link of its own.
 
-For Three.js, [js/three.js](js/three.js) fills in the numbers from a mesh and a camera:
+For Three.js, [js/src/three.ts](js/src/three.ts) fills in the numbers from a mesh and a camera:
 
 ```js
 import { trackMesh } from "minato/three";
@@ -41,7 +41,15 @@ renderer.render(scene, camera);
 trackMesh(slot, billboard, camera, { hiddenBy: [walls, crates] });
 ```
 
-To run its tests: `cd js && npm install && npm test`.
+To build it, with Node 24 or newer:
+
+```sh
+cd js
+npm install
+npm run build        # writes dist/: plain JavaScript modules that a browser loads as they are, and their types
+npm test
+npm run lint
+```
 
 ## The C library
 

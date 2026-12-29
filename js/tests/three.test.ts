@@ -1,18 +1,22 @@
 import { beforeEach, describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { BoxGeometry, Group, Mesh, MeshBasicMaterial, PerspectiveCamera, PlaneGeometry } from "three";
-import { trackMesh } from "../three.js";
+import { BoxGeometry, Group, Mesh, MeshBasicMaterial, PerspectiveCamera, PlaneGeometry, type Object3D } from "three";
+import type { Pose } from "../src/minato.ts";
+import { trackMesh } from "../src/three.ts";
 
 const material = new MeshBasicMaterial();
-let camera, sign, slot;
+let camera: PerspectiveCamera, sign: Mesh<PlaneGeometry>, slot: { pose: Pose; track(pose: Pose): void };
 beforeEach(() => {
   camera = new PerspectiveCamera(60, 16 / 9, 0.1, 100);
   camera.position.set(0, 0, 5);
   sign = new Mesh(new PlaneGeometry(4, 2), material);
-  slot = { track(pose) { this.pose = pose; } };
+  slot = { pose: { corners: [], view: [], projection: [] }, track(pose) { this.pose = pose; } };
 });
-const wall = (x, z, width = 100) => { const mesh = new Mesh(new BoxGeometry(width, 100, 0.1), material); mesh.position.set(x, 0, z); mesh.updateWorldMatrix(true, false); return mesh; };
-const close = (got, want) => got.forEach((v, i) => assert.ok(Math.abs(v - want[i]) < 1e-6, `${got} is not ${want}`));
+const wall = (x: number, z: number, width = 100) => { const mesh = new Mesh(new BoxGeometry(width, 100, 0.1), material); mesh.position.set(x, 0, z); mesh.updateWorldMatrix(true, false); return mesh; };
+const close = (got: ArrayLike<number>, want: readonly number[]) => {
+  assert.equal(got.length, want.length);
+  want.forEach((v, i) => assert.ok(Math.abs(got[i] - v) < 1e-6, `${Array.from(got).join()} is not ${want.join()}`));
+};
 
 describe("trackMesh", () => {
   test("gives the corners in the world, from the top left, clockwise", () => {
@@ -32,11 +36,11 @@ describe("trackMesh", () => {
 
   test("gives the camera's matrices", () => {
     trackMesh(slot, sign, camera);
-    close([...slot.pose.view], [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -5, 1]);
-    close([...slot.pose.projection], camera.projectionMatrix.elements);
+    close(slot.pose.view, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -5, 1]);
+    close(slot.pose.projection, camera.projectionMatrix.elements);
   });
 
-  const covered = (...hiddenBy) => { trackMesh(slot, sign, camera, { hiddenBy }); return slot.pose.covered; };
+  const covered = (...hiddenBy: Object3D[]) => { trackMesh(slot, sign, camera, { hiddenBy }); return slot.pose.covered ?? NaN; };
   test("nothing in front hides nothing", () => assert.equal(covered(), 0));
   test("a wall in front hides all of it", () => assert.equal(covered(wall(0, 2)), 1));
   test("a wall behind it hides nothing", () => assert.equal(covered(wall(0, -2)), 0));

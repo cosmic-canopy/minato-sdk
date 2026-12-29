@@ -1,0 +1,12 @@
+// The tests, which Node runs as they are. This only checks them.
+{
+  "extends": "./src/tsconfig.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "rootDir": ".",
+    "noEmit": true,
+    "declaration": false,
+    "allowImportingTsExtensions": true
+  },
+  "include": ["tests/*.ts"]
+}
