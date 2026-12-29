@@ -1,0 +1,17 @@
+file @compileFor(!ARCH_WASM32);
+// Only the web has a page around the game so far. Everywhere else, every slot keeps the game's own art.
+import { std::collections::FixedArray };
+
+export { pageConnect, pageLive, pageSlot, pageContent, pageWidth, pageHeight, pagePixels, pageOpens, pageOpensName, pageOpen, pageTrack };
+
+fn void pageConnect() { }
+fn bool pageLive() { return false; }
+fn int32 pageSlot(const ref string name) { return 0; }
+fn int32 pageContent(int32 slot) { return 0; }
+fn isize pageWidth(int32 slot) { return 0; }
+fn isize pageHeight(int32 slot) { return 0; }
+fn void pagePixels(int32 slot, ref FixedArray<uint8> into) { }
+fn int32 pageOpens(int32 slot) { return 0; }
+fn string pageOpensName(int32 slot) { return ""; }
+fn void pageOpen(int32 slot) { }
+fn void pageTrack(int32 slot, const ref FixedArray<float32> pose) { }

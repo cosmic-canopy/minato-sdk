@@ -1,14 +1,103 @@
-// The library surface. This file sits at the top of `source`, so it is in the project's ROOT module —
-// the one `kama.json`'s `name` names — and `export` is what importers can see:
-// `import { minato::answer };`
+// The Minato SDK for games written in Kama: slots that Minato can fill, on any engine.
 //
-// To add a module, make a folder under `source` and list it in `modules`. A folder with no entry is not
-// a module: its files belong to the nearest listed folder above them, so nothing joins your API by
-// accident.
+//   Minato minato = Minato.connect();
+//   Slot billboard = minato.slot(name: "plaza-billboard");
+//
+//   // each frame, after it is drawn:
+//   match (billboard.takeContent()) {
+//       case Some(value: c): { … }                   // a picture to show, or back to the game's own art
+//       case None: { }                               // nothing new
+//   };
+//   billboard.track(topLeft: …, topRight: …, bottomRight: …, bottomLeft: …, view: …, projection: …, covered: 0.0);
+//
+// The game never waits on Minato and never fails because of it. On the web this is the JavaScript SDK (js/), which the
+// game's page loads: `var Module = { minato: import("minato") };`. In a native build, and outside Minato, every slot keeps the
+// game's own art and nothing is sent anywhere.
+import { std::collections::FixedArray, std::math::F32Mat4, std::math::F32Vec3,
+         pageConnect, pageLive, pageSlot, pageContent, pageWidth, pageHeight, pagePixels, pageOpens, pageOpensName, pageOpen, pageTrack };
 
-export { answer };
+export { Minato, Slot, Content, Opens };
 
-fn int32 answer()
-{
-    return 42;
+// What a slot is to show.
+type enum Content {
+    // Minato has nothing for it any more: the game's own art again.
+    Own,
+    // A picture, four bytes a pixel (red, green, blue, alpha), row by row from the top.
+    Picture(isize width, isize height, FixedArray<uint8> pixels)
+}
+
+// What the player can open from a slot, and what it is called.
+type enum Opens { Game(string name), Website(string name) }
+
+type value Minato {
+    bool asked;
+
+    // Looks for Minato's page around this game. It answers at once, and a slot fills when Minato does.
+    public ctor connect() { this.asked = true; pageConnect(); }
+
+    // Whether this game is known to run inside Minato. False until its page has answered.
+    public const fn bool live() { return this.asked && pageLive(); }
+
+    // A slot named in the game's listing. Asking for one again gives the same one.
+    public const fn Slot slot(const ref string name) { return Slot.numbered(number: pageSlot(name: name)); }
+}
+
+// A surface in the game that Minato may fill.
+type value Slot {
+    int32 number;
+    ctor numbered(int32 number) { this.number = number; }
+    friend Minato[numbered];
+
+    // What to show, if that changed since the last call. The slot starts with the game's own art, which the game knows.
+    public const fn Optional<Content> takeContent() {
+        int32 news = pageContent(slot: this.number);
+        if (news == 0) { return Optional::None; }
+        if (news == 1) { return Optional::Some(value: Content::Own); }
+        isize width = pageWidth(slot: this.number);
+        isize height = pageHeight(slot: this.number);
+        FixedArray<uint8> pixels = FixedArray.make(size: width * height * 4);
+        pagePixels(slot: this.number, into: ref pixels);
+        return Optional::Some(value: Content::Picture(width: width, height: height, pixels: give pixels));
+    }
+
+    // What the player can open from this slot. Nothing, unless the game's listing makes the slot interactive.
+    public const fn Optional<Opens> opens() {
+        int32 to = pageOpens(slot: this.number);
+        if (to == 0) { return Optional::None; }
+        string name = pageOpensName(slot: this.number);
+        return Optional::Some(value: to == 1 ? Opens::Game(name: give name) : Opens::Website(name: give name));
+    }
+
+    // Call this when the player chooses the slot, with a click or a key. Minato asks them before anything opens, and the game
+    // stays where it is. It does nothing when `opens` is None.
+    public const fn void open() { pageOpen(slot: this.number); }
+
+    // Where the slot was in the frame just drawn. Call it for every frame, also when the slot is out of view, because that is
+    // when Minato may change what it shows. The corners are in the world, seen from the front. `view` is world to camera.
+    // `projection` is the camera's as WebGPU has it, depth from 0 to 1 or from 1 to 0. `covered` is how much of the slot
+    // something in front hides, 0 to 1.
+    public const fn void track(F32Vec3 topLeft, F32Vec3 topRight, F32Vec3 bottomRight, F32Vec3 bottomLeft,
+                               const ref F32Mat4 view, const ref F32Mat4 projection, float32 covered) {
+        FixedArray<float32> pose = FixedArray.make(size: 45);
+        putPoint(into: ref pose, at: 0, p: topLeft);
+        putPoint(into: ref pose, at: 3, p: topRight);
+        putPoint(into: ref pose, at: 6, p: bottomRight);
+        putPoint(into: ref pose, at: 9, p: bottomLeft);
+        for (int32 c = 0; c < 4; c = c + 1) {
+            for (int32 r = 0; r < 4; r = r + 1) {
+                isize i = cast<isize>(c * 4 + r);
+                pose[12 + i] = view.get(c: c, r: r);
+                // The JavaScript SDK's depth is from -1 to 1.
+                pose[28 + i] = r == 2 ? projection.get(c: c, r: 2) * 2.0 - projection.get(c: c, r: 3) : projection.get(c: c, r: r);
+            }
+        }
+        pose[44] = covered;
+        pageTrack(slot: this.number, pose: pose);
+    }
+}
+
+fn void putPoint(ref FixedArray<float32> into, isize at, F32Vec3 p) {
+    into[at] = p.x;
+    into[at + 1] = p.y;
+    into[at + 2] = p.z;
 }

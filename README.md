@@ -51,15 +51,49 @@ npm test
 npm run lint
 ```
 
-## The C library
+## Kama games
 
-There is no API here yet.
+The [Kama](https://kama-lang.org) library in this repository, `minato`, gives a game written in Kama the same slots. On the web it uses the JavaScript SDK, which the game's page loads:
 
-It is a [Kama](https://kama-lang.org) library named `minato`:
+```html
+<script type="importmap">{ "imports": { "minato": "/sdk/minato.js" } }</script>
+<script>var Module = { minato: import("minato") };</script>
+<script src="game.js"></script>
+```
+
+The game asks each frame whether there is something new to show, and says where the slot is:
+
+```kama
+import { minato::Content, minato::Minato, minato::Slot };
+
+Minato minato = Minato.connect();                          // answers at once
+Slot slot = minato.slot(name: "plaza-billboard");
+
+// After each frame is drawn:
+match (slot.takeContent()) {
+    case Some(value: content): {
+        match (give content) {
+            case Picture(width: w, height: h, pixels: p): { … }      // RGBA, row by row from the top: make a texture of it
+            case Own: { … }                                          // back to the game's own art
+        };
+    }
+    case None: { }                                                   // nothing new
+};
+slot.track(topLeft: a, topRight: b, bottomRight: c, bottomLeft: d,
+           view: camera.matrixWorld().inverse(), projection: camera.projectionMatrix(), covered: 0.0);
+```
+
+- **The projection is the camera's own matrix**, with WebGPU's depth from 0 to 1, or from 1 to 0 as `@kama/graphics` has it.
+- **`slot.opens()` and `slot.open()`** work as they do in JavaScript.
+- **A native build compiles and runs** with the game's own art in every slot. Only the web is connected so far.
+
+To use it, add `"minato": { "path": "../minato-sdk" }` to the `dependencies` in your `kama.json`. It needs Kama 0.9.1331 or newer.
 
 ```sh
-kama check src/minato.kama
+kama check kama.json
 kama build kama.json            # builds libminato.a under out/
 ```
+
+There is no API for C here yet.
 
 Licensed under either of [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.

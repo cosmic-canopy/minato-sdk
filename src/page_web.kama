@@ -1,0 +1,39 @@
+file @compileFor(ARCH_WASM32);
+// Minato's page, reached through the JavaScript SDK (web/minato.js). A slot here is the number that it gave.
+import { std::collections::FixedArray, std::encoding::utf8::decode, std::encoding::utf8::Utf8Error };
+
+export { pageConnect, pageLive, pageSlot, pageContent, pageWidth, pageHeight, pagePixels, pageOpens, pageOpensName, pageOpen, pageTrack };
+
+extern "minato.h";
+extern fn void minato_connect();
+extern fn int32 minato_live();
+extern fn int32 minato_slot(UnsafeConstPtr<cchar> name);
+extern fn int32 minato_content(int32 slot);
+extern fn int32 minato_picture_width(int32 slot);
+extern fn int32 minato_picture_height(int32 slot);
+extern fn void minato_picture_read(int32 slot, UnsafePtr<uint8> into, usize n);
+extern fn int32 minato_opens(int32 slot);
+extern fn int32 minato_opens_name(int32 slot, UnsafePtr<uint8> into, usize n);
+extern fn void minato_open(int32 slot);
+extern fn void minato_track(int32 slot, UnsafeConstPtr<float32> pose);
+
+unsafe fn void pageConnect() { minato_connect(); }
+unsafe fn bool pageLive() { return minato_live() == 1; }
+unsafe fn int32 pageSlot(const ref string name) { return minato_slot(name: name.cstr()); }
+unsafe fn int32 pageContent(int32 slot) { return minato_content(slot: slot); }
+unsafe fn isize pageWidth(int32 slot) { return cast<isize>(minato_picture_width(slot: slot)); }
+unsafe fn isize pageHeight(int32 slot) { return cast<isize>(minato_picture_height(slot: slot)); }
+unsafe fn void pagePixels(int32 slot, ref FixedArray<uint8> into) {
+    minato_picture_read(slot: slot, into: into.dataPtrMut(), n: cast<usize>(into.length()));
+}
+unsafe fn int32 pageOpens(int32 slot) { return minato_opens(slot: slot); }
+unsafe fn string pageOpensName(int32 slot) {
+    isize size = cast<isize>(minato_opens_name(slot: slot, into: null, n: 0));
+    if (size == 0) { return ""; }
+    FixedArray<uint8> raw = FixedArray.make(size: size + 1);       // and the zero that the browser ends it with
+    _ = minato_opens_name(slot: slot, into: raw.dataPtrMut(), n: cast<usize>(raw.length()));
+    Result<string, Utf8Error> text = decode(bytes: raw.slice(from: 0, count: size));
+    return match (give text) { case Ok(value: t): give t; case Err(error: _): ""; };
+}
+unsafe fn void pageOpen(int32 slot) { minato_open(slot: slot); }
+unsafe fn void pageTrack(int32 slot, const ref FixedArray<float32> pose) { minato_track(slot: slot, pose: pose.dataPtr()); }
