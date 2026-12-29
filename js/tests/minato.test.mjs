@@ -31,7 +31,9 @@ describe("without Minato", () => {
     const slot = minato.slot("billboard", { art: "own" });
     slot.onContent((image) => shown.push(image));
     slot.track(pose);
+    slot.open();
     around.tick(5000);
+    assert.equal(slot.opens, null);
     assert.deepEqual(shown, ["own"]);
     assert.deepEqual([around.said, around.parentHeard], [[], []]);
   });
@@ -97,6 +99,29 @@ describe("inside Minato", () => {
     assert.ok(samples.length >= 4 && samples.length <= 5, `${samples.length} samples`);
     assert.deepEqual(samples.map((s) => s.covered), samples.map((s) => s.covered).toSorted((a, b) => a - b));
     assert.deepEqual(samples[0].corners, pose.corners);
+  });
+
+  test("a slot that is only looked at opens nothing", async () => {
+    const minato = await start();
+    const slot = minato.slot("billboard", { art: "own" });
+    slot.open();
+    around.send({ type: "content", slot: "billboard", image: "new" });
+    slot.open();
+    assert.equal(slot.opens, null);
+    assert.deepEqual(around.said, [{ type: "slot", slot: "billboard" }]);
+  });
+
+  test("an interactive slot says what it opens, and asks the page to open it", async () => {
+    const minato = await start();
+    const slot = minato.slot("billboard");
+    const opens = { to: "game", name: "Another Game" };
+    around.send({ type: "content", slot: "billboard", image: "new", opens });
+    assert.deepEqual(slot.opens, opens);
+    around.said.length = 0;
+    slot.open();
+    assert.deepEqual(around.said, [{ type: "open", slot: "billboard" }]);
+    around.send({ type: "content", slot: "billboard", image: "newer" });
+    assert.equal(slot.opens, null);
   });
 
   test("a paused game sends nothing", async () => {

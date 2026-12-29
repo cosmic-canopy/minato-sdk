@@ -22,6 +22,15 @@ slot.track({ corners, view, projection, covered });
 - **Your own art is the default.** It shows whenever Minato has nothing for the slot, cannot be reached, or is not there. Outside Minato the SDK sends nothing to anyone.
 - **Your game never waits.** Content arrives when it arrives.
 
+**A slot can be interactive.** Your game's listing says which slots are, and whether they may open other games, websites or both. The rest are only looked at. In an interactive slot, `opens` says what the player can go to:
+
+```js
+if (slot.opens) showHint(`Press E: ${slot.opens.name}`);      // { to: "game" or "website", name }
+slot.open();                                                   // when the player clicks it, or presses the key
+```
+
+Minato asks the player before anything opens. Your game keeps running, and never needs an address or a link of its own.
+
 For Three.js, [js/three.js](js/three.js) fills in the numbers from a mesh and a camera:
 
 ```js

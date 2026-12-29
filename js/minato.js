@@ -44,7 +44,7 @@ class Minato {
     this.#port = port;
     if (!port) return;
     port.onmessage = ({ data }) => {
-      if (data?.type === "content") this.#slots.get(data.slot)?.receive(data.image);
+      if (data?.type === "content") this.#slots.get(data.slot)?.receive(data.image, data.opens ?? null);
     };
     for (const kind of ["pointerdown", "pointermove", "keydown", "wheel", "touchstart"]) {
       window.addEventListener(kind, () => { this.#lastInput = now(); }, { passive: true, capture: true });
@@ -58,7 +58,7 @@ class Minato {
   // A slot named in the game's listing. `art` is what it shows whenever Minato has nothing for it.
   slot(name, { art = null } = {}) {
     if (this.#slots.has(name)) return this.#slots.get(name).slot;
-    const entry = makeSlot(name, art, () => this.#port?.postMessage({ type: "shown", slot: name }));
+    const entry = makeSlot(name, art, (type) => this.#port?.postMessage({ type, slot: name }));
     this.#slots.set(name, entry);
     this.#port?.postMessage({ type: "slot", slot: name });
     return entry.slot;
@@ -73,15 +73,17 @@ class Minato {
   }
 }
 
-function makeSlot(name, art, onShown) {
+function makeSlot(name, art, say) {
   let image = art;
+  let opens = null;
   let filled = false;
   let shown = false;
   let latest = null;
   const listeners = [];
   return {
-    receive(next) {
+    receive(next, leads) {
       image = next;
+      opens = leads;
       filled = true;
       latest = null;
       for (const listener of listeners) listener(image);
@@ -99,6 +101,12 @@ function makeSlot(name, art, onShown) {
         listeners.push(listener);
         if (image) listener(image);
       },
+      // What the player can open from this slot: { to, name }, where `to` is "game" or "website". Null when there is nothing,
+      // which is always so unless the game's listing makes the slot interactive.
+      get opens() { return opens; },
+      // Call this when the player chooses the slot, with a click or a key. Minato asks them before anything opens, and the
+      // game stays where it is. It does nothing when `opens` is null.
+      open() { if (opens) say("open"); },
       // Where the slot was in the frame just drawn.
       //   corners     its corners in the world: top left, top right, bottom right, bottom left, seen from the front
       //   view        the camera's world-to-camera matrix, 16 numbers, column by column
@@ -106,7 +114,7 @@ function makeSlot(name, art, onShown) {
       //   covered     how much of it something in front hides, 0 to 1
       track({ corners, view, projection, covered = 0 }) {
         if (!filled) return;
-        if (!shown) { shown = true; onShown(); }
+        if (!shown) { shown = true; say("shown"); }
         latest = { corners: corners.map((c) => [c[0], c[1], c[2]]), view: Array.from(view), projection: Array.from(projection), covered };
       },
     },
