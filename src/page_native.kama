@@ -1,8 +1,9 @@
 file @compileFor(!ARCH_WASM32);
-// Only the web has a page around the game so far. Everywhere else, every slot keeps the game's own art.
+// Only the web has a page around the game so far. Everywhere else, every slot keeps the game's own art and nothing is kept.
 import { std::collections::FixedArray };
 
-export { pageConnect, pageLive, pageSlot, pageContent, pageWidth, pageHeight, pagePixels, pageOpens, pageOpensName, pageOpen, pageTrack };
+export { pageConnect, pageLive, pageSlot, pageContent, pageWidth, pageHeight, pagePixels, pageOpens, pageOpensName, pageOpen, pageTrack,
+         pageReady, pageUnlock, pageUnlocked, pageStatAdd, pageStatSet, pageStat, pageScore, pageBest, pageSave, pageForget, pageSaved };
 
 fn void pageConnect() { }
 fn bool pageLive() { return false; }
@@ -15,3 +16,14 @@ fn int32 pageOpens(int32 slot) { return 0; }
 fn string pageOpensName(int32 slot) { return ""; }
 fn void pageOpen(int32 slot) { }
 fn void pageTrack(int32 slot, const ref FixedArray<float32> pose) { }
+fn bool pageReady() { return true; }
+fn void pageUnlock(const ref string achievement) { }
+fn bool pageUnlocked(const ref string achievement) { return false; }
+fn void pageStatAdd(const ref string stat, float64 by) { }
+fn void pageStatSet(const ref string stat, float64 value) { }
+fn float64 pageStat(const ref string stat) { return 0.0; }
+fn bool pageScore(const ref string board, float64 score) { return false; }
+fn Optional<float64> pageBest(const ref string board) { return Optional::None; }
+fn bool pageSave(const ref string name, const ref string value) { return false; }
+fn void pageForget(const ref string name) { }
+fn Optional<string> pageSaved(const ref string name) { return Optional::None; }

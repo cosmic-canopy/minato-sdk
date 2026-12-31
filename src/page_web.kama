@@ -2,7 +2,8 @@ file @compileFor(ARCH_WASM32);
 // Minato's page, reached through the JavaScript SDK (web/minato.js). A slot here is the number that it gave.
 import { std::collections::FixedArray, std::encoding::utf8::decode, std::encoding::utf8::Utf8Error };
 
-export { pageConnect, pageLive, pageSlot, pageContent, pageWidth, pageHeight, pagePixels, pageOpens, pageOpensName, pageOpen, pageTrack };
+export { pageConnect, pageLive, pageSlot, pageContent, pageWidth, pageHeight, pagePixels, pageOpens, pageOpensName, pageOpen, pageTrack,
+         pageReady, pageUnlock, pageUnlocked, pageStatAdd, pageStatSet, pageStat, pageScore, pageBest, pageSave, pageForget, pageSaved };
 
 extern "minato.h";
 extern fn void minato_connect();
@@ -16,6 +17,17 @@ extern fn int32 minato_opens(int32 slot);
 extern fn int32 minato_opens_name(int32 slot, UnsafePtr<uint8> into, usize n);
 extern fn void minato_open(int32 slot);
 extern fn void minato_track(int32 slot, UnsafeConstPtr<float32> pose);
+extern fn int32 minato_ready();
+extern fn void minato_unlock(UnsafeConstPtr<cchar> achievement);
+extern fn int32 minato_unlocked(UnsafeConstPtr<cchar> achievement);
+extern fn void minato_stat_add(UnsafeConstPtr<cchar> stat, float64 by);
+extern fn void minato_stat_set(UnsafeConstPtr<cchar> stat, float64 value);
+extern fn float64 minato_stat(UnsafeConstPtr<cchar> stat);
+extern fn int32 minato_score(UnsafeConstPtr<cchar> board, float64 score);
+extern fn float64 minato_best(UnsafeConstPtr<cchar> board);
+extern fn int32 minato_save(UnsafeConstPtr<cchar> name, UnsafeConstPtr<cchar> value);
+extern fn void minato_forget(UnsafeConstPtr<cchar> name);
+extern fn int32 minato_saved(UnsafeConstPtr<cchar> name, UnsafePtr<uint8> into, usize n);
 
 unsafe fn void pageConnect() { minato_connect(); }
 unsafe fn bool pageLive() { return minato_live() == 1; }
@@ -32,8 +44,33 @@ unsafe fn string pageOpensName(int32 slot) {
     if (size == 0) { return ""; }
     FixedArray<uint8> raw = FixedArray.make(size: size + 1);       // and the zero that the browser ends it with
     _ = minato_opens_name(slot: slot, into: raw.dataPtrMut(), n: cast<usize>(raw.length()));
+    return textOf(raw: raw, size: size);
+}
+fn string textOf(const ref FixedArray<uint8> raw, isize size) {
     Result<string, Utf8Error> text = decode(bytes: raw.slice(from: 0, count: size));
     return match (give text) { case Ok(value: t): give t; case Err(error: _): ""; };
 }
 unsafe fn void pageOpen(int32 slot) { minato_open(slot: slot); }
 unsafe fn void pageTrack(int32 slot, const ref FixedArray<float32> pose) { minato_track(slot: slot, pose: pose.dataPtr()); }
+
+unsafe fn bool pageReady() { return minato_ready() == 1; }
+unsafe fn void pageUnlock(const ref string achievement) { minato_unlock(achievement: achievement.cstr()); }
+unsafe fn bool pageUnlocked(const ref string achievement) { return minato_unlocked(achievement: achievement.cstr()) == 1; }
+unsafe fn void pageStatAdd(const ref string stat, float64 by) { minato_stat_add(stat: stat.cstr(), by: by); }
+unsafe fn void pageStatSet(const ref string stat, float64 value) { minato_stat_set(stat: stat.cstr(), value: value); }
+unsafe fn float64 pageStat(const ref string stat) { return minato_stat(stat: stat.cstr()); }
+unsafe fn bool pageScore(const ref string board, float64 score) { return minato_score(board: board.cstr(), score: score) == 1; }
+unsafe fn Optional<float64> pageBest(const ref string board) {
+    float64 best = minato_best(board: board.cstr());
+    if (best != best) { return Optional::None; }      // NaN is the only number that is not itself
+    return Optional::Some(value: best);
+}
+unsafe fn bool pageSave(const ref string name, const ref string value) { return minato_save(name: name.cstr(), value: value.cstr()) == 1; }
+unsafe fn void pageForget(const ref string name) { minato_forget(name: name.cstr()); }
+unsafe fn Optional<string> pageSaved(const ref string name) {
+    isize size = cast<isize>(minato_saved(name: name.cstr(), into: null, n: 0));
+    if (size < 0) { return Optional::None; }
+    FixedArray<uint8> raw = FixedArray.make(size: size + 1);
+    _ = minato_saved(name: name.cstr(), into: raw.dataPtrMut(), n: cast<usize>(raw.length()));
+    return Optional::Some(value: textOf(raw: raw, size: size));
+}

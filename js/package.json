@@ -7,7 +7,8 @@
   "description": "The Minato SDK for web games.",
   "exports": {
     ".": { "types": "./dist/minato.d.ts", "default": "./dist/minato.js" },
-    "./three": { "types": "./dist/three.d.ts", "default": "./dist/three.js" }
+    "./three": { "types": "./dist/three.d.ts", "default": "./dist/three.js" },
+    "./steamworks": { "types": "./dist/steamworks.d.ts", "default": "./dist/steamworks.js" }
   },
   "files": ["dist"],
   "scripts": {

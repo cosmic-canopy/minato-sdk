@@ -9,6 +9,15 @@ mergeInto(LibraryManager.library, {
     asked: false,
     slots: [],
 
+    // Whether it is known by now if there is a page, and what the game asked for before that.
+    ready: false,
+    later: [],
+    whenReady: function (call) { if (MinatoPage.ready) call(); else MinatoPage.later.push(call); },
+    settle: function () {
+      MinatoPage.ready = true;
+      MinatoPage.later.splice(0).forEach(function (call) { call(); });
+    },
+
     // The game's own art lives in the game. This stands for it.
     own: {},
 
@@ -25,12 +34,12 @@ mergeInto(LibraryManager.library, {
 
   minato_connect__deps: ['$MinatoPage'],
   minato_connect: function () {
-    if (MinatoPage.asked || !Module['minato']) return;
+    if (MinatoPage.asked) return;
     MinatoPage.asked = true;
-    Promise.resolve(Module['minato']).then(function (sdk) { return sdk['connect'](); }).then(function (minato) {
-      MinatoPage.minato = minato;
-      MinatoPage.slots.forEach(MinatoPage.attach);
-    }).catch(function (why) { err('minato: ' + why); });      // every slot keeps the game's own art
+    Promise.resolve(Module['minato']).then(function (sdk) { return sdk && sdk['connect'](); }).then(function (minato) {
+      MinatoPage.minato = minato || null;
+      if (minato) MinatoPage.slots.forEach(MinatoPage.attach);
+    }).catch(function (why) { err('minato: ' + why); }).then(MinatoPage.settle);      // without it every slot keeps the game's own art
   },
 
   minato_live__deps: ['$MinatoPage'],
@@ -98,5 +107,56 @@ mergeInto(LibraryManager.library, {
       'corners': [part(0, 3), part(3, 3), part(6, 3), part(9, 3)],
       'view': part(12, 16), 'projection': part(28, 16), 'covered': HEAPF32[at + 44],
     });
+  },
+
+  // What the game says before the page has answered waits for it, and is dropped when there is no SDK at all.
+  minato_ready__deps: ['$MinatoPage'],
+  minato_ready: function () { return MinatoPage.ready ? 1 : 0; },
+  minato_unlock__deps: ['$MinatoPage', '$UTF8ToString'],
+  minato_unlock: function (achievement) {
+    var id = UTF8ToString(achievement);
+    MinatoPage.whenReady(function () { if (MinatoPage.minato) MinatoPage.minato['achievements']['unlock'](id); });
+  },
+  minato_unlocked__deps: ['$MinatoPage', '$UTF8ToString'],
+  minato_unlocked: function (achievement) {
+    return MinatoPage.minato && MinatoPage.minato['achievements']['isUnlocked'](UTF8ToString(achievement)) ? 1 : 0;
+  },
+  minato_stat_add__deps: ['$MinatoPage', '$UTF8ToString'],
+  minato_stat_add: function (stat, by) {
+    var name = UTF8ToString(stat);
+    MinatoPage.whenReady(function () { if (MinatoPage.minato) MinatoPage.minato['stats']['add'](name, by); });
+  },
+  minato_stat_set__deps: ['$MinatoPage', '$UTF8ToString'],
+  minato_stat_set: function (stat, value) {
+    var name = UTF8ToString(stat);
+    MinatoPage.whenReady(function () { if (MinatoPage.minato) MinatoPage.minato['stats']['set'](name, value); });
+  },
+  minato_stat__deps: ['$MinatoPage', '$UTF8ToString'],
+  minato_stat: function (stat) { return MinatoPage.minato ? MinatoPage.minato['stats']['get'](UTF8ToString(stat)) : 0; },
+  minato_score__deps: ['$MinatoPage', '$UTF8ToString'],
+  minato_score: function (board, score) {
+    var name = UTF8ToString(board);
+    if (MinatoPage.minato) return MinatoPage.minato['scores']['submit'](name, score) ? 1 : 0;
+    MinatoPage.whenReady(function () { if (MinatoPage.minato) MinatoPage.minato['scores']['submit'](name, score); });
+    return 0;
+  },
+  minato_best__deps: ['$MinatoPage', '$UTF8ToString'],
+  minato_best: function (board) {
+    var best = MinatoPage.minato && MinatoPage.minato['scores']['best'](UTF8ToString(board));
+    return typeof best === 'number' ? best : NaN;
+  },
+  minato_save__deps: ['$MinatoPage', '$UTF8ToString'],
+  minato_save: function (name, value) {
+    return MinatoPage.minato && MinatoPage.minato['save']['setItem'](UTF8ToString(name), UTF8ToString(value)) ? 1 : 0;
+  },
+  minato_forget__deps: ['$MinatoPage', '$UTF8ToString'],
+  minato_forget: function (name) { if (MinatoPage.minato) MinatoPage.minato['save']['removeItem'](UTF8ToString(name)); },
+  minato_saved__deps: ['$MinatoPage', '$UTF8ToString', '$lengthBytesUTF8', '$stringToUTF8Array'],
+  minato_saved: function (name, into, n) {
+    var text = MinatoPage.minato && MinatoPage.minato['save']['getItem'](UTF8ToString(name));
+    if (typeof text !== 'string') return -1;
+    var size = lengthBytesUTF8(text);
+    if (n > size) stringToUTF8Array(text, HEAPU8, into, n);
+    return size;
   },
 });

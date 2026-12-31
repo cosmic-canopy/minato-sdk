@@ -6,10 +6,11 @@ export interface Sample extends Said { idle: number; corners: number[][]; view: 
 // What a listener of the SDK's may read of an event.
 interface Happened { source?: unknown; data?: unknown; ports?: unknown[]; code?: string }
 type Listener = (event: Happened) => void;
-export interface Options { minato?: boolean; answers?: boolean }
+export interface Options { minato?: boolean; answers?: boolean; kept?: object }
 export type Page = ReturnType<typeof page>;
 
-export function page({ minato = true, answers = true }: Options = {}) {
+// `kept` is what Minato's page has for this player.
+export function page({ minato = true, answers = true, kept = {} }: Options = {}) {
   mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
   let time = 0;
   mock.method(performance, "now", () => time);
@@ -21,7 +22,7 @@ export function page({ minato = true, answers = true }: Options = {}) {
   const parent = {
     postMessage(message: unknown) {
       parentHeard.push(message);
-      if (answers) fire("message", { source: parent, data: { minato: 1, type: "welcome" }, ports: [port] });
+      if (answers) fire("message", { source: parent, data: { minato: 1, type: "welcome", ...kept }, ports: [port] });
     },
   };
   const window = {

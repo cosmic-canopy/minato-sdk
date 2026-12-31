@@ -51,6 +51,48 @@ npm test
 npm run lint
 ```
 
+### Achievements, scores and saved progress
+
+Minato keeps these for the player. They need no account and no server of yours, and `connect` has already loaded them, so every call answers at once.
+
+```js
+minato.achievements.unlock("FIRST_TEN");          // Minato shows a banner
+minato.stats.add("containers", 1);                // an achievement with a goal unlocks by itself
+const isBest = minato.scores.submit("tower", 42);
+const best = minato.scores.best("tower");         // null when there is none
+
+minato.save.setItem("level", "7");                // like localStorage, which a game inside Minato does not have
+const level = minato.save.getItem("level");
+```
+
+What the game has is in a file named `minato.json`, in the same folder as the game's page:
+
+```json
+{
+  "stats": ["containers"],
+  "scores": [{ "id": "tower", "name": "Highest stack", "better": "higher" }],
+  "achievements": [
+    { "id": "FIRST_TEN", "name": "Ten high", "description": "Stack ten containers", "icon": "art/ten.svg" },
+    { "id": "DOCKWORKER", "name": "Dockworker", "description": "Land 1,000 containers", "stat": "containers", "goal": 1000 },
+    { "id": "SPLASH", "name": "Splash", "description": "Miss with the first one", "hidden": true }
+  ]
+}
+```
+
+- **Call `unlock` as often as you like.** Only the first time counts.
+- **A name that is not in the file does nothing**, and the browser's console says so.
+- **A game can save a million characters.** `setItem` says whether there was room.
+- **Outside Minato nothing is kept.** `minato.live` says whether Minato is there. Use your own storage when it is not.
+- **`achievements.list()` and `achievements.onUnlock(…)`** are for a game that shows its achievements itself.
+
+A game that has Steam achievements through `steamworks.js` can keep its calls and change one line:
+
+```js
+import { achievement, stats } from "minato/steamworks";
+
+achievement.activate("FIRST_TEN");
+```
+
 ## Kama games
 
 The [Kama](https://kama-lang.org) library in this repository, `minato`, gives a game written in Kama the same slots. On the web it uses the JavaScript SDK, which the game's page loads:
@@ -82,6 +124,20 @@ match (slot.takeContent()) {
 slot.track(topLeft: a, topRight: b, bottomRight: c, bottomLeft: d,
            view: camera.matrixWorld().inverse(), projection: camera.projectionMatrix(), covered: 0.0);
 ```
+
+Achievements, scores and saved progress work as in JavaScript, with the same `minato.json`:
+
+```kama
+minato.unlock(achievement: "FIRST_TEN");
+minato.addToStat(stat: "containers", by: 1.0);
+bool isBest = minato.submitScore(board: "tower", score: 42.0);
+Optional<float64> best = minato.bestScore(board: "tower");
+
+bool kept = minato.save(name: "level", value: "7");
+Optional<string> level = minato.saved(name: "level");
+```
+
+`connect` answers before Minato does, so a game that goes on from saved progress waits until `minato.ready()` is true. Outside Minato that takes at most a second, and then nothing is saved.
 
 - **The projection is the camera's own matrix**, with WebGPU's depth from 0 to 1, or from 1 to 0 as `@kama/graphics` has it.
 - **`slot.opens()` and `slot.open()`** work as they do in JavaScript.
